@@ -1,0 +1,29 @@
+# Healthcare: billed claim lines (priced from the contract rate table) vs. 835-style remit lines.
+industry: healthcare
+inputs:
+  expected:
+    file: ../data/healthcare/claims.csv
+    map: {record_id: claim_line_id, party: payer_id, item_code: cpt, units: units, date: dos,
+          amount: billed, group_key: claim_id, reference_id: [claim_id, line_no]}
+    rate_table:
+      file: ../data/healthcare/contract_rates.csv
+      keys: {party: payer_id, item_code: cpt}
+      rate_column: allowed_rate
+  actual:
+    file: ../data/healthcare/remits.csv
+    map: {record_id: remit_line_id, party: payer_id, item_code: cpt, units: units, date: dos,
+          amount: paid, other_party_amount: patient_resp, group_key: claim_id,
+          reference_id: [claim_id, line_no], reason_codes: adj_codes}
+match:
+  keys: [party, group_key, item_code]
+  amount_tolerance: {absolute: "1.00", percent: "0.01"}
+  date_tolerance_days: 3
+  timing_window_days: 30
+  allow_one_to_many: true
+classify:
+  labels: {short_pay: underpayment, overpay: overpayment, missing_actual: unpaid_claim,
+           missing_expected: unmatched_remit, duplicate: duplicate_payment, timing: date_mismatch}
+  delay_days_before_missing: 45
+  non_denial_codes: ["CO-45", "PR-"]   # contractual adjustment and patient responsibility are not denials
+report:
+  top_n: 25

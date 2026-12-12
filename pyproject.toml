@@ -1,0 +1,10 @@
+[project]
+name = "recon-engine"
+version = "0.1.0"
+description = "Config-driven reconciliation engine: ingest, normalize, validate, match, classify, report."
+requires-python = ">=3.11"
+dependencies = ["pydantic>=2", "pyyaml>=6", "openpyxl>=3"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
