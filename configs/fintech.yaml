@@ -1,0 +1,25 @@
+# Payments: the merchant's ledger (what was recorded) vs. the card processor's balance transactions (what settled).
+industry: fintech
+date_formats: ["%Y-%m-%dT%H:%M:%SZ", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d"]
+inputs:
+  expected:
+    file: ../data/fintech/ledger_entries.csv
+    map: {record_id: entry_id, party: "=payco", item_code: type, date: created_at, amount: amount,
+          group_key: order_id, reference_id: processor_charge_id}
+    aliases: {item_code: ../data/fintech/type_aliases.csv}
+  actual:
+    file: ../data/fintech/processor/balance_transactions_*.csv
+    map: {record_id: balance_transaction_id, party: "=payco", item_code: type, date: created, amount: gross,
+          group_key: order_ref, reference_id: source_id, settle_date: available_on}
+    aliases: {item_code: ../data/fintech/type_aliases.csv}
+match:
+  keys: [party, group_key, item_code]
+  amount_tolerance: {absolute: "0.01", percent: "0"}
+  date_tolerance_days: 2          # UTC ledger vs. US Eastern processor timestamps
+  timing_window_days: 10
+  allow_one_to_many: false
+classify:
+  labels: {short_pay: settled_short, overpay: settled_over, missing_actual: not_settled,
+           missing_expected: unrecorded_processor_txn, timing: settlement_date_mismatch}
+  delay_days_before_missing: 5
+  allow_negative_expected: true   # refunds

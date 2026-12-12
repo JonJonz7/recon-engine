@@ -23,7 +23,8 @@ def score(findings, quarantine, truth_path: Path):
         for row in csv.DictReader(f):
             truth[(row["source"], row["record_id"])] = row["label"]
     pred = {(f.source, f.record_id): f.label for f in findings if f.label in BREAK_LABELS}
-    pred.update({(q["source"], q["raw_ref"]): "quarantine" for q in quarantine})
+    # quarantined rows are keyed q:<record_id> when the row has an id, else by file:row
+    pred.update({(q["source"], f"q:{q['record_id']}" if q["record_id"] else q["raw_ref"]): "quarantine" for q in quarantine})
     tp = sum(1 for k, v in pred.items() if truth.get(k) == v)
     per_label = {}
     for lab in sorted(set(truth.values()) | set(pred.values())):
@@ -34,8 +35,8 @@ def score(findings, quarantine, truth_path: Path):
         "precision": round(tp / len(pred), 4) if pred else None,
         "recall": round(tp / len(truth), 4) if truth else None,
         "true_positives": tp, "flagged": len(pred), "injected": len(truth),
-        "false_positives": sorted(f"{k[0]}:{k[1]}={v}" for k, v in pred.items() if truth.get(k) != v),
-        "missed": sorted(f"{k[0]}:{k[1]}={v}" for k, v in truth.items() if pred.get(k) != v),
+        "false_positives": sorted(f"{k[0]}:{k[1]}={v} (truth {truth.get(k)})" for k, v in pred.items() if truth.get(k) != v)[:50],
+        "missed": sorted(f"{k[0]}:{k[1]}={v} (got {pred.get(k)})" for k, v in truth.items() if pred.get(k) != v)[:50],
         "per_label": per_label,
     }
 
@@ -56,7 +57,8 @@ def _write_csv(path, rows, fields):
             w.writerow(r)
 
 
-def write_outputs(out: Path, cfg, run_id, findings, quarantine, matches, inputs, scoring, counts_in):
+def write_outputs(out: Path, cfg, run_id, findings, quarantine, matches, inputs, scoring, counts_in,
+                  alarms=(), monitor_score=None, contract=None):
     out.mkdir(parents=True, exist_ok=True)
     fields = ["label", "industry_label", "record_id", "source", "party", "item_code", "date", "expected_amount",
               "actual_amount", "variance", "age_days", "match_pass", "expected_ids", "actual_ids", "evidence"]
@@ -76,6 +78,9 @@ def write_outputs(out: Path, cfg, run_id, findings, quarantine, matches, inputs,
         "match_passes": dict(sorted(Counter(m.pass_name for m in matches).items())),
         "breaks": len(ranked), "dollars_flagged": str(flagged), "quarantined_rows": len(quarantine),
         "answer_key": scoring,
+        "monitor": {"alarms": [{**a, "group": " / ".join(a["group"]), "first_week": a["first_week"].isoformat()} for a in alarms],
+                    "score": monitor_score},
+        "contract": contract,
     }
     (out / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
     (out / "inputs.json").write_text(json.dumps(inputs, indent=2) + "\n")
@@ -88,12 +93,22 @@ def _markdown(cfg, s, ranked):
              "| Headline | Value |", "|---|---|",
              f"| Dollars flagged | ${Decimal(s['dollars_flagged']):,.2f} |",
              f"| Breaks | {s['breaks']} |", f"| Quarantined rows | {s['quarantined_rows']} |"]
+    lines.append(f"| Out-of-scope rows excluded | {s['records_in']['excluded_out_of_scope']} |")
+    if s["records_in"]["duplicate_files_skipped"]:
+        lines.append(f"| Files skipped (same bytes delivered twice) | {len(s['records_in']['duplicate_files_skipped'])} |")
+    if s["monitor"]["score"]:
+        m = s["monitor"]["score"]
+        lines.append(f"| Payer-behavior shifts detected (synthetic) | {m['detected']}/{m['injected_shifts']}, "
+                     f"median lag {m['median_lag_weeks']} wk, {m['false_alarms']} false alarms |")
     if s["answer_key"]:
         a = s["answer_key"]
         lines += [f"| Precision (synthetic answer key) | {a['precision']:.1%} |",
                   f"| Recall (synthetic answer key) | {a['recall']:.1%} |"]
     lines += ["", "## Label counts", "", "| Label | Name in this industry | Count |", "|---|---|---|"]
     lines += [f"| {k} | {cfg.label(k)} | {v} |" for k, v in s["label_counts"].items()]
+    if s["monitor"]["alarms"]:
+        lines += ["", "## Monitor alarms (pay ratio vs. trailing baseline)", "", "| Group | First week | Ratio | Baseline |", "|---|---|---|---|"]
+        lines += [f"| {a['group']} | {a['first_week']} | {a['ratio']} | {a['baseline']} |" for a in s["monitor"]["alarms"]]
     lines += ["", f"## Top {cfg.report.top_n} breaks (by dollars, then age)", "",
               "| # | Label | Record | Party | Item | Expected | Actual | Variance | Age | Evidence |",
               "|---|---|---|---|---|---|---|---|---|---|"]

@@ -7,7 +7,7 @@ from recon.classify import classify, find_duplicates, net_reversals
 from recon.config import Side
 from recon.ingest import read_rows, store_raw
 from recon.match import run_matching
-from recon.normalize import normalize
+from recon.normalize import Prep, normalize
 from recon.validate import validate
 
 AS_OF = dt.date(2026, 6, 30)
@@ -28,6 +28,7 @@ def test_store_raw_is_idempotent(tmp_path):
     f.write_text("id,amt\n1,2.00\n")
     a, b = store_raw(f, tmp_path / "s"), store_raw(f, tmp_path / "s")
     assert a == b and len((tmp_path / "s" / "manifest.jsonl").read_text().splitlines()) == 1
+    assert list(read_rows(tmp_path / "s" / "raw" / f"{a['sha256']}.csv"))[0]["amt"] == "2.00"
 
 
 def test_xlsx_numbers_never_reach_money_as_floats(tmp_path):
@@ -37,7 +38,7 @@ def test_xlsx_numbers_never_reach_money_as_floats(tmp_path):
     wb.active.append([1, "P", 99213.0, "2026-03-01", 10.1])
     wb.save(tmp_path / "a.xlsx")
     side = Side(file="a.xlsx", map={"record_id": "id", "party": "party", "item_code": "code", "date": "dt", "amount": "paid"})
-    recs, q = normalize(read_rows(tmp_path / "a.xlsx"), side, "actual", "a.xlsx", "%Y-%m-%d")
+    recs, q = normalize(read_rows(tmp_path / "a.xlsx"), side, "actual", "a.xlsx", Prep(side, cfg()))
     assert not q and recs[0].amount == Decimal("10.10") and recs[0].item_code == "99213"
 
 
@@ -46,7 +47,7 @@ def test_bad_rows_are_quarantined_with_reason():
     rows = [{"id": "1", "party": "", "code": "x", "dt": "2026-03-01", "paid": "1", "_row": "2"},
             {"id": "2", "party": "p", "code": "x", "dt": "03/01/2026", "paid": "1", "_row": "3"},
             {"id": "3", "party": "p", "code": "x", "dt": "2026-03-01", "paid": "abc", "_row": "4"}]
-    recs, q = normalize(rows, side, "actual", "a.csv", "%Y-%m-%d")
+    recs, q = normalize(rows, side, "actual", "a.csv", Prep(side, cfg()))
     assert not recs and [x["raw_ref"] for x in q] == ["a.csv:2", "a.csv:3", "a.csv:4"]
     assert all(x["reason"] for x in q)
 
@@ -74,11 +75,11 @@ def test_tie_is_broken_deterministically():
 
 def test_one_to_many_both_directions_including_a_split_across_dates():
     e = [exp("e1", "30.00", group="g1", item="x"), exp("e2", "20.00", group="g1", item="y"), exp("e3", "90.00", group="g2", item="z")]
-    a = [rec("a1", amount="50.00", group="g1", item="x"),
-         rec("a2", amount="40.00", group="g2", item="q"), rec("a3", amount="50.00", group="g2", item="q", date=D + dt.timedelta(days=9))]
+    a = [rec("a1", amount="50.00", group="g1", item="batch"),          # one summary line pays two items
+         rec("a2", amount="40.00", group="g2", item="z"), rec("a3", amount="50.00", group="g2", item="z", date=D + dt.timedelta(days=9))]
     got = labels(e, a)
     assert got["a1"] == ("within_tolerance", "pass3_group")
-    assert got["a2"][1] == "pass3_group"
+    assert got["a3"] == ("timing", "pass3_group")   # split payment; second part 9 days late; anchored on the latest part
 
 
 def test_reversal_and_repost_are_not_duplicates():

@@ -19,16 +19,46 @@ class Strict(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+class Cleaner(Strict):
+    """One cleaning step on a raw value, applied in order before key cleanup and aliasing."""
+    regex_sub: tuple[str, str] | None = None   # (pattern, replacement), case-insensitive
+    regex_extract: str | None = None           # keep group 1 (or the whole match); no match -> blank
+    zfill: int | None = None
+
+    @model_validator(mode="after")
+    def exactly_one(self):
+        if sum(x is not None for x in (self.regex_sub, self.regex_extract, self.zfill)) != 1:
+            raise ValueError("a cleaner sets exactly one of regex_sub, regex_extract, zfill")
+        return self
+
+
+class Exclude(Strict):
+    """Rows matching this are out of scope (counted, not quarantined): self-pay, debits on a bank statement."""
+    column: str
+    equals: list[str] | None = None            # case-insensitive
+    pattern: str | None = None                 # case-insensitive regex search
+    blank: bool = False
+
+
 class RateTable(Strict):
     file: str
     keys: dict[str, str]            # record field -> rate table column
     rate_column: str
+    effective_from: str | None = None
+    effective_to: str | None = None
 
 
 class Side(Strict):
-    file: str
-    map: dict[str, str | list[str]]  # record field -> column (list = joined composite key)
+    file: str                                   # path or glob, relative to the config file
+    format: Literal["csv", "xlsx", "x12_835"] | None = None   # default: from the file suffix
+    x12_table: Literal["lines", "payments"] = "lines"
+    map: dict[str, str | list[str]]             # record field -> column, "=constant", or list (composite key)
     rate_table: RateTable | None = None
+    clean: dict[str, list[Cleaner]] = {}
+    aliases: dict[str, str] = {}                # record field -> CSV with columns raw,canonical
+    exclude: list[Exclude] = []
+    date_formats: list[str] | None = None
+    keep_columns: list[str] = []                # unmapped columns kept in Record.extra
 
     @field_validator("map")
     @classmethod
@@ -74,6 +104,7 @@ class Classify(Strict):
     delay_days_before_missing: int = 45
     non_denial_codes: list[str] = []   # prefixes that never make a zero-pay a denial
     duplicate_keys: list[str] = ["party", "item_code", "date", "amount", "group_key", "reference_id"]
+    allow_negative_expected: bool = False
 
     @field_validator("labels")
     @classmethod
@@ -84,16 +115,26 @@ class Classify(Strict):
         return v
 
 
+class Monitor(Strict):
+    group_by: list[str] = ["party", "item_code"]
+    min_weeks: int = 8          # baseline length
+    z: float = 4.0              # how unusual a week must be
+    min_change: float = 0.02    # and by at least this much (2 points of pay ratio)
+    min_lines: int = 20         # ignore thin weeks
+    consecutive: int = 2        # weeks in a row before alarming
+
+
 class Report(Strict):
     top_n: int = 25
 
 
 class Config(Strict):
     industry: str
-    date_format: str = "%Y-%m-%d"
+    date_formats: list[str] = ["%Y-%m-%d"]
     inputs: dict[Literal["expected", "actual"], Side]
     match: Match
     classify: Classify = Classify()
+    monitor: Monitor | None = None
     report: Report = Report()
     base_dir: Path = Path(".")
 
@@ -105,6 +146,15 @@ class Config(Strict):
 
     def path(self, rel: str) -> Path:
         return (self.base_dir / rel).resolve()
+
+    def files(self, rel: str) -> list[Path]:
+        p = self.base_dir / rel
+        if any(ch in rel for ch in "*?["):
+            found = sorted(x.resolve() for x in p.parent.glob(p.name))
+            if not found:
+                raise FileNotFoundError(f"no files match {p}")
+            return found
+        return [p.resolve()]
 
     def label(self, canonical: str) -> str:
         return self.classify.labels.get(canonical, canonical)

@@ -1,19 +1,32 @@
-# Healthcare: billed claim lines (priced from the contract rate table) vs. 835-style remit lines.
+# Healthcare, line level: EHR charge export (priced from the contracted fee schedule) vs. payer 835 service lines.
 industry: healthcare
+date_formats: ["%Y-%m-%d", "%m/%d/%Y"]
 inputs:
   expected:
-    file: ../data/healthcare/claims.csv
-    map: {record_id: claim_line_id, party: payer_id, item_code: cpt, units: units, date: dos,
-          amount: billed, group_key: claim_id, reference_id: [claim_id, line_no]}
+    file: ../data/healthcare/charges_export.csv
+    map: {record_id: "Line Ctrl #", party: Insurance, item_code: CPT, units: Units, date: "Svc Date",
+          amount: Charge, group_key: "Claim #", reference_id: "Line Ctrl #"}
+    exclude:
+      - {column: Insurance, equals: ["SELF PAY", "Self-Pay", "SELFPAY"]}   # no payer to reconcile
+    aliases: {party: ../data/healthcare/payer_aliases.csv}
+    clean:
+      group_key: [{regex_sub: ["^clm-", ""]}, {regex_sub: ["^0+", ""]}]
     rate_table:
-      file: ../data/healthcare/contract_rates.csv
-      keys: {party: payer_id, item_code: cpt}
-      rate_column: allowed_rate
+      file: ../data/healthcare/fee_schedule.xlsx
+      keys: {party: Payer, item_code: CPT}
+      rate_column: Allowed
+      effective_from: Effective From
+      effective_to: Effective To
   actual:
-    file: ../data/healthcare/remits.csv
-    map: {record_id: remit_line_id, party: payer_id, item_code: cpt, units: units, date: dos,
-          amount: paid, other_party_amount: patient_resp, group_key: claim_id,
-          reference_id: [claim_id, line_no], reason_codes: adj_codes}
+    file: ../data/healthcare/era/*.835
+    format: x12_835
+    x12_table: lines
+    map: {record_id: remit_line_id, party: payer_name, item_code: cpt, units: units, date: service_date,
+          amount: paid, other_party_amount: patient_resp, group_key: claim_id, reference_id: line_control,
+          reason_codes: adj_codes, settle_date: pay_date}
+    aliases: {party: ../data/healthcare/payer_aliases.csv}
+    clean:
+      group_key: [{regex_sub: ["^clm-", ""]}, {regex_sub: ["^0+", ""]}]
 match:
   keys: [party, group_key, item_code]
   amount_tolerance: {absolute: "1.00", percent: "0.01"}
@@ -22,8 +35,15 @@ match:
   allow_one_to_many: true
 classify:
   labels: {short_pay: underpayment, overpay: overpayment, missing_actual: unpaid_claim,
-           missing_expected: unmatched_remit, duplicate: duplicate_payment, timing: date_mismatch}
+           missing_expected: unmatched_remit, duplicate: duplicate_payment, timing: date_of_service_mismatch}
   delay_days_before_missing: 45
   non_denial_codes: ["CO-45", "PR-"]   # contractual adjustment and patient responsibility are not denials
+monitor:
+  group_by: [party, item_code]
+  min_weeks: 8
+  z: 4.0
+  min_change: 0.02
+  min_lines: 20
+  consecutive: 2
 report:
   top_n: 25

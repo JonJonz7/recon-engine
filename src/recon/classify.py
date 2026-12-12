@@ -40,12 +40,15 @@ def net_reversals(actual):
     """Pair each negative actual with the earliest positive actual of equal size on the same
     party, item, group, and reference. Returns (pairs, remaining)."""
     pool = sorted(actual, key=lambda r: r.record_id)
+    k = lambda r, amt: (r.party, r.item_code, r.group_key, r.reference_id, amt)
+    positives = defaultdict(list)
+    for r in pool:
+        if r.amount > 0:
+            positives[k(r, r.amount)].append(r)
     used, pairs = set(), []
     for neg in (r for r in pool if r.amount < 0):
-        for pos in pool:
-            if (pos.record_id not in used and pos.amount == -neg.amount and pos.party == neg.party
-                    and pos.item_code == neg.item_code and pos.group_key == neg.group_key
-                    and pos.reference_id == neg.reference_id):
+        for pos in positives.get(k(neg, -neg.amount), ()):
+            if pos.record_id not in used:
                 used.update((pos.record_id, neg.record_id))
                 pairs.append((pos, neg))
                 break
@@ -62,10 +65,11 @@ def find_duplicates(actual, keys):
     return dups, keep
 
 
-def _is_denial(a, non_denial_codes):
-    if a.amount != ZERO:
+def _is_denial(actuals, non_denial_codes):
+    """Nothing paid on any remit for the line, and at least one code that is not contractual or patient share."""
+    if any(a.amount != ZERO for a in actuals):
         return False
-    return any(not any(c.startswith(p) for p in non_denial_codes) for c in a.reason_codes)
+    return any(not any(c.startswith(p) for p in non_denial_codes) for a in actuals for c in a.reason_codes)
 
 
 def classify(matches, unmatched_e, unmatched_a, reversals, duplicates, E, A, cfg, as_of):
@@ -90,8 +94,8 @@ def classify(matches, unmatched_e, unmatched_a, reversals, duplicates, E, A, cfg
     for m in matches:
         es, as_ = [E[i] for i in m.expected_ids], [A[i] for i in m.actual_ids]
         exp_amt, act_amt = sum(e.target for e in es), sum(a.settled for a in as_)
-        anchor = as_[0]
-        if len(es) == 1 and len(as_) == 1 and _is_denial(anchor, ccfg.non_denial_codes):
+        anchor = max(as_, key=lambda a: a.record_id) if len(as_) > 1 and len(es) == 1 else as_[0]
+        if len(es) == 1 and _is_denial(as_, ccfg.non_denial_codes) and exp_amt > act_amt:
             label = "denial"
         elif within_tolerance(act_amt, exp_amt, tol.absolute, tol.percent):
             dd = max(abs((a.date - e.date).days) for a in as_ for e in es)

@@ -13,7 +13,7 @@ class RecordError(ValueError):
     pass
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Record:
     record_id: str
     source: str
@@ -28,6 +28,7 @@ class Record:
     group_key: str | None = None              # claim, invoice, or batch
     reference_id: str | None = None           # trace / claim-line / payout id; pass 0 matches on it
     reason_codes: tuple[str, ...] = ()        # e.g. CO-45, PR-3, CO-197
+    settle_date: dt.date | None = None        # when the money actually moved (835 BPR16, payout date)
     raw_ref: str = ""                         # file:row, for drill-through
     extra: dict = field(default_factory=dict, compare=False, hash=False)
 
@@ -52,6 +53,8 @@ class Record:
             raise RecordError("units must be positive")
         if len(self.currency) != 3:
             raise RecordError("currency must be a 3-letter code")
+        if self.settle_date is not None and not isinstance(self.settle_date, dt.date):
+            raise RecordError("settle_date must be a datetime.date")
         if not isinstance(self.reason_codes, tuple):
             raise RecordError("reason_codes must be a tuple")
 

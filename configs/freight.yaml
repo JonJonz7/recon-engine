@@ -1,0 +1,26 @@
+# Freight audit: TMS-rated charges (what each load should cost) vs. carrier invoices (what was billed).
+industry: freight
+date_formats: ["%m/%d/%Y", "%Y-%m-%d", "%d-%b-%Y"]
+inputs:
+  expected:
+    file: ../data/freight/tms_rated_charges.csv
+    map: {record_id: charge_line_id, party: carrier_scac, item_code: charge_code, date: ship_date,
+          expected_amount: expected_amount, group_key: bol}
+    aliases: {party: ../data/freight/carrier_aliases.csv, item_code: ../data/freight/charge_aliases.csv}
+    clean: {group_key: [{regex_sub: ["^bol#?\\s*", ""]}]}
+  actual:
+    file: ../data/freight/invoices/invoices_*        # monthly files, CSV and XLSX mixed
+    map: {record_id: line_id, party: carrier, item_code: charge_desc, date: ship_date, amount: amount, group_key: bol}
+    aliases: {party: ../data/freight/carrier_aliases.csv, item_code: ../data/freight/charge_aliases.csv}
+    clean: {group_key: [{regex_sub: ["^bol#?\\s*", ""]}]}
+match:
+  keys: [party, group_key, item_code]
+  amount_tolerance: {absolute: "1.00", percent: "0.01"}
+  date_tolerance_days: 7          # some carriers bill on delivery date
+  timing_window_days: 30
+  allow_one_to_many: true
+classify:
+  labels: {overpay: overcharge, short_pay: undercharge, missing_expected: unapproved_charge,
+           missing_actual: not_invoiced, duplicate: duplicate_invoice, timing: ship_date_mismatch}
+  delay_days_before_missing: 60
+monitor: {group_by: [party, item_code], min_weeks: 8, z: 4.0, min_change: 0.02, min_lines: 20, consecutive: 2}

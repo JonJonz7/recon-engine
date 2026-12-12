@@ -1,0 +1,34 @@
+# Healthcare, cash level: payments promised in 835s (BPR/TRN) vs. credits on the operating bank account.
+industry: healthcare_deposits
+date_formats: ["%Y-%m-%d", "%m/%d/%Y"]
+inputs:
+  expected:
+    file: ../data/healthcare/era/*.835
+    format: x12_835
+    x12_table: payments
+    map: {record_id: trace_number, party: payer_name, item_code: "=eft", date: pay_date, amount: amount,
+          reference_id: trace_number}
+    exclude:
+      - {column: method, equals: ["NON"]}          # zero-dollar remits move no money
+    aliases: {party: ../data/healthcare/payer_aliases.csv}
+  actual:
+    file: ../data/healthcare/bank/operating_*.csv
+    map: {record_id: "Bank Ref", party: Description, item_code: "=eft", date: "Post Date", amount: Credit,
+          reference_id: Description}
+    exclude:
+      - {column: Credit, blank: true}               # debits
+      - {column: Description, pattern: "MERCHANT SETTLEMENT|INTEREST"}   # not payer money
+    aliases: {party: ../data/healthcare/payer_aliases.csv}
+    clean:
+      party: [{regex_extract: "HCCLAIMPMT (.+?) TRN|^(STATE MEDICAID)"}]
+      reference_id: [{regex_extract: "TRN\\*1\\*(\\w+)"}]
+match:
+  keys: [party]
+  amount_tolerance: {absolute: "0.00", percent: "0"}   # bank money matches to the penny
+  date_tolerance_days: 3
+  timing_window_days: 15
+  allow_one_to_many: false
+classify:
+  labels: {missing_actual: deposit_not_received, missing_expected: deposit_without_remit,
+           short_pay: deposit_short, overpay: deposit_over, timing: late_deposit}
+  delay_days_before_missing: 5
