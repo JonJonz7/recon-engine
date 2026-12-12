@@ -15,7 +15,7 @@ make demo        # generate mid-size data (~1 min), run all four, drill into the
 
 ## Results on mid-size synthetic data
 
-Measured on a 2019 Intel MacBook with 8 GB of RAM. Peak memory for the largest run was 1.2 GB.
+Measured on an Intel Mac with 8 GB of RAM. Peak memory for the largest run was 1.2 GB.
 
 | Reconciliation | Expected side | Actual side | Breaks flagged | Planted problems found | Runtime |
 |---|---|---|---|---|---|
