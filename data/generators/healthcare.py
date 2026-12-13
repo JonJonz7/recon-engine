@@ -82,6 +82,12 @@ SELF_PAY = (.07, ["SELF PAY", "Self-Pay", "SELFPAY"])
 UNKNOWN_VARIANT = "Peachtree Hlth Pln"
 TOL_ABS, TOL_PCT = Decimal("1.00"), Decimal("0.01")
 
+# Problem-rate knobs. Defaults reproduce the published dataset exactly. A JSON --profile overrides any of
+# them (blind/plant.py draws a secret one). Line outcomes use cumulative thresholds above the payer's
+# denial rate: short below short_to, overpay below over_to, timing below timing_to, rounding noise below noise_to.
+KNOBS = dict(denial_scale=1.0, short_to=.004, over_to=.006, timing_to=.007, noise_to=.012,
+             appeal_won=.40, reversal=.003, duplicate=.0015, lost_per=125, dup_rows_per=200)
+
 
 def within(actual, target):
     return abs(actual - target) <= max(TOL_ABS, (abs(target) * TOL_PCT).quantize(C, ROUND_HALF_UP))
@@ -123,7 +129,16 @@ def main():
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--clinics", type=int, default=20, help="20 = mid-size group (~400k charge lines a year)")
     ap.add_argument("--visits-per-day", type=float, default=35.0)
+    ap.add_argument("--profile", help="JSON file overriding KNOBS (problem rates); used by the blind test")
     a = ap.parse_args()
+    K = dict(KNOBS)
+    if a.profile:
+        import json
+        extra = json.loads(Path(a.profile).read_text())
+        unknown = set(extra) - set(K)
+        if unknown:
+            raise SystemExit(f"unknown profile keys: {sorted(unknown)}")
+        K.update(extra)
     rng = random.Random(a.seed)
     out = Path(a.out)
     (out / "era").mkdir(parents=True, exist_ok=True)
@@ -185,7 +200,7 @@ def main():
     by_ctrl = {ln.ctrl: ln for ln in lines}
     for c in blank_cpt:
         by_ctrl[c].quarantined = True
-    dup_rows = set(rng.sample(range(len(charge_rows)), max(3, len(charge_rows) // 200)))
+    dup_rows = set(rng.sample(range(len(charge_rows)), max(3, len(charge_rows) // int(K["dup_rows_per"]))))
 
     # ---- 2. adjudication -------------------------------------------------------------------------
     payments = defaultdict(list)   # (payer, pay_date) -> list of CLP blocks
@@ -206,7 +221,7 @@ def main():
         return {"payer": payer, "claim": claim, "status": status, "svc": svc, "bundled": bundled}
 
     claims_list = sorted(by_claim)
-    lost = set(rng.sample(claims_list, len(claims_list) // 125))
+    lost = set(rng.sample(claims_list, len(claims_list) // int(K["lost_per"])))
     coastal_multi = [c for c in claims_list if by_claim[c][0].payer == "coastal" and len(by_claim[c]) >= 2]
     bundled = set(rng.sample(coastal_multi, max(2, len(coastal_multi) // 100)))
     for claim in claims_list:
@@ -238,16 +253,17 @@ def main():
             kind, rdos, codes = "orig", ln.dos, None
             r = rng.random()
             if claim not in bundled:
-                if r < P["denial"]:
+                den = P["denial"] * K["denial_scale"]
+                if r < den:
                     paid, pr, codes = ZERO, ZERO, [("CO", rng.choice(DENIAL_CODES), ln.billed)]
                     ln.injected = "denial"
-                elif r < P["denial"] + .004 and paid >= 20:
+                elif r < den + K["short_to"] and paid >= 20:
                     paid = q(paid * Decimal(rng.choice(["0.6", "0.7", "0.8", "0.9"]))); ln.injected = "short"
-                elif r < P["denial"] + .006 and paid >= 20:
+                elif r < den + K["over_to"] and paid >= 20:
                     paid = q(paid * Decimal(rng.choice(["1.1", "1.25", "1.4"]))); ln.injected = "over"
-                elif r < P["denial"] + .007 and ln.dos + dt.timedelta(days=16) <= AS_OF:
+                elif r < den + K["timing_to"] and ln.dos + dt.timedelta(days=16) <= AS_OF:
                     rdos = ln.dos + dt.timedelta(days=rng.randrange(4, 16)); ln.injected = "timing"
-                elif r < P["denial"] + .012:
+                elif r < den + K["noise_to"]:
                     paid = paid + q(Decimal(rng.randrange(-60, 61)) / 100)                      # rounding noise
                     paid = max(paid, ZERO)
             if codes is None:
@@ -262,14 +278,14 @@ def main():
         for (ln, paid, pr, codes, rdos) in svc:
             if claim in bundled:
                 continue
-            if ln.injected == "denial" and rng.random() < .40:                              # appeal won
+            if ln.injected == "denial" and rng.random() < K["appeal_won"]:                              # appeal won
                 ap_ = pay_date(payer, pd, rng.randrange(30, 60))
                 if ap_ <= AS_OF:
                     pr2 = ZERO
                     full = ln.expected
                     payments[(payer, ap_)].append(block(payer, claim, "1", [(ln, full, pr2, [("CO", "45", ln.billed - full)], ln.dos)]))
                     ln.injected = "appealed"
-            elif ln.injected is None and paid > 0 and rng.random() < .003:                   # reversal + repost
+            elif ln.injected is None and paid > 0 and rng.random() < K["reversal"]:                   # reversal + repost
                 rp = pay_date(payer, pd, rng.randrange(14, 30))
                 if rp <= AS_OF:
                     neg_codes = [(g, c, -amt) for g, c, amt in codes]
@@ -277,7 +293,7 @@ def main():
                     new_paid = paid if rng.random() < .7 else q(paid * Decimal("0.8"))
                     payments[(payer, rp)].append(block(payer, claim, "1", [(ln, new_paid, pr, [("CO", "45", ln.billed - new_paid - pr)] + ([("PR", "3", pr)] if pr else []), rdos)]))
                     ln.injected = "reversed" if new_paid == paid else "reversed_short"
-            elif ln.injected is None and paid > 0 and rng.random() < .0015:                  # duplicate payment
+            elif ln.injected is None and paid > 0 and rng.random() < K["duplicate"]:                  # duplicate payment
                 dp = pay_date(payer, pd, rng.randrange(7, 21))
                 if dp <= AS_OF:
                     payments[(payer, dp)].append(block(payer, claim, "1", [(ln, paid, pr, codes, rdos)]))
@@ -382,7 +398,7 @@ def main():
         w = csv.writer(f)
         w.writerow(["raw", "canonical"])
         for p, P in PAYERS.items():
-            for n in {*P["ehr"], P["era"], P["bank"], P["contract"]}:
+            for n in sorted({*P["ehr"], P["era"], P["bank"], P["contract"]}):   # sorted: same bytes every run
                 w.writerow([n, p])
 
     # ---- 5. bank statement -------------------------------------------------------------------------

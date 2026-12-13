@@ -40,6 +40,10 @@ The monitor caught all 13 measurable payer-behavior shifts in healthcare with 0 
   - two unrelated charges coincidentally summing to one invoice line.
   This is the point of realistic data: it found bugs the small, tidy data never hit.
 
+### Blind test (removes the self-graded weakness)
+
+`blind/` lets a third party plant problems with secret rates, and hand-make new ones, while holding a password-locked answer key. You run the engine without seeing the key, and they score it. See [blind/README.md](blind/README.md). Results from real blind rounds will be added here.
+
 ## What "messy" means here
 
 Each item below is something real exports do. Each one is generated on purpose and handled by config, not by code written for one case.
