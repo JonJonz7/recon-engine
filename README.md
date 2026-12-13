@@ -1,6 +1,10 @@
 # recon-engine
 
-One reconciliation engine, small per-industry config files. The stages never change. The config says where the files are, which columns mean what, how to clean and alias messy values, how close is close enough, and what each break is called in that industry.
+**One reconciliation engine that works across industries by swapping a small config file: healthcare insurance payments, freight invoices, and payment-processor settlements.** Tested on mid-size synthetic data (up to 357,000 rows a side) with planted problems.
+
+> **In plain English.** When a business expects to be paid, it writes down how much. Later the money arrives, sometimes in a different amount, late, twice, or not at all. "Reconciling" means lining up what you expected with what you got and explaining every difference. Doing it by hand for hundreds of thousands of lines is slow, so people skip it and lose money. This program lines them up automatically, names each difference ("the insurance company denied this one," "this one was paid twice," "this one is late"), and notices when a payer quietly starts paying less than before. The same program works for doctors' offices, shipping companies, and online stores. Only the settings file changes. More in [PLAIN_ENGLISH.md](PLAIN_ENGLISH.md).
+
+Its output feeds the companion [FP&A automation](https://github.com/JonJonz7/fpa-automation) project, which turns the differences into revenue-leakage reporting and a cash forecast.
 
 ```
 ingest → normalize → validate → net reversals → duplicates → match (passes 0–5) → classify → monitor → report + output contract
