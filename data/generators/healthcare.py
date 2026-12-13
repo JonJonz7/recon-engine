@@ -41,7 +41,7 @@ def q(x) -> Decimal:
     return Decimal(x).quantize(C, ROUND_HALF_UP)
 
 
-START, END, AS_OF = dt.date(2025, 7, 1), dt.date(2026, 6, 27), dt.date(2026, 6, 30)
+START, END, AS_OF = dt.date(2025, 7, 1), dt.date(2026, 6, 30), dt.date(2026, 6, 30)
 APR1, MAY1, JUN15, JAN1 = dt.date(2026, 4, 1), dt.date(2026, 5, 1), dt.date(2026, 6, 15), dt.date(2026, 1, 1)
 HOLIDAYS = {dt.date(2025, 7, 4), dt.date(2025, 11, 27), dt.date(2025, 12, 25), dt.date(2026, 1, 1)}
 SEASON = {7: .9, 8: .95, 9: 1.0, 10: 1.05, 11: 1.1, 12: 1.15, 1: 1.25, 2: 1.2, 3: 1.05, 4: 1.0, 5: .95, 6: .9}
@@ -245,7 +245,7 @@ def main():
                     paid = q(paid * Decimal(rng.choice(["0.6", "0.7", "0.8", "0.9"]))); ln.injected = "short"
                 elif r < P["denial"] + .006 and paid >= 20:
                     paid = q(paid * Decimal(rng.choice(["1.1", "1.25", "1.4"]))); ln.injected = "over"
-                elif r < P["denial"] + .007:
+                elif r < P["denial"] + .007 and ln.dos + dt.timedelta(days=16) <= AS_OF:
                     rdos = ln.dos + dt.timedelta(days=rng.randrange(4, 16)); ln.injected = "timing"
                 elif r < P["denial"] + .012:
                     paid = paid + q(Decimal(rng.randrange(-60, 61)) / 100)                      # rounding noise

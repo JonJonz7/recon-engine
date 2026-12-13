@@ -19,8 +19,8 @@ Measured on an Intel Mac with 8 GB of RAM. Peak memory for the largest run was 1
 
 | Reconciliation | Expected side | Actual side | Breaks flagged | Planted problems found | Runtime |
 |---|---|---|---|---|---|
-| Healthcare lines: EHR charges priced from the fee schedule vs. payer 835s | 323,961 charge lines (24,814 self-pay excluded) | 310,463 remit lines in 610 files | 26,904, $1,570,727 | 28,818 / 28,818, none false | 64 s |
-| Healthcare cash: 835 payments vs. bank credits | 607 payments | 603 bank credits (291 other rows excluded) | 17, $145,726 | 18 / 18 | 4 s |
+| Healthcare lines: EHR charges priced from the fee schedule vs. payer 835s | 325,953 charge lines (24,967 self-pay excluded) | 310,323 remit lines in 611 files | 26,757, $1,560,881 | 28,680 / 28,680, none false | 65 s |
+| Healthcare cash: 835 payments vs. bank credits | 607 payments | 601 bank credits (291 other rows excluded) | 17, $161,645 | 18 / 18 | 4 s |
 | Freight audit: TMS-rated charges vs. carrier invoices | 232,958 charge lines | 230,156 invoice lines in 96 CSV and XLSX files | 12,045, $3,200,914 | 12,121 / 12,121 | 42 s |
 | Payments: merchant ledger vs. processor balance transactions | 354,587 entries | 357,050 transactions in 13 files | 3,775, $184,683 | 14,675 / 14,675 | 63 s |
 
