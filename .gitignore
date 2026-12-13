@@ -3,3 +3,5 @@ __pycache__/
 store/
 out/
 data/healthcare/
+data/freight/
+data/fintech/
