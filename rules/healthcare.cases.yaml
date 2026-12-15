@@ -1,0 +1,64 @@
+# Business rules behind configs/healthcare.yaml, one case each. Run: python -m recon test-rules rules/healthcare.cases.yaml
+config: ../configs/healthcare.yaml
+as_of: 2026-06-30
+defaults: {party: AETNA, item_code: "99213", date: 2026-03-02, group_key: c1}
+cases:
+  - name: paid exactly what the fee schedule allows
+    expected: [{record_id: e1, amount: "80.00"}]
+    actual:   [{record_id: a1, amount: "80.00"}]
+    labels: {e1: within_tolerance}
+  - name: $1.00 short is inside tolerance
+    expected: [{record_id: e1, amount: "80.00"}]
+    actual:   [{record_id: a1, amount: "79.00"}]
+    labels: {a1: within_tolerance}
+  - name: $1.01 short is an underpayment
+    expected: [{record_id: e1, amount: "80.00"}]
+    actual:   [{record_id: a1, amount: "78.99"}]
+    labels: {a1: underpayment}
+  - name: zero pay with CO-197 (no authorization) is a denial
+    expected: [{record_id: e1, amount: "80.00"}]
+    actual:   [{record_id: a1, amount: "0.00", reason_codes: [CO-197]}]
+    labels: {a1: denial}
+  - name: zero pay with only CO-45 (contractual) is not a denial
+    why: CO-45 is a contractual write-off; the shortfall is an underpayment to chase, not a denial to appeal
+    expected: [{record_id: e1, amount: "80.00"}]
+    actual:   [{record_id: a1, amount: "0.00", reason_codes: [CO-45]}]
+    labels: {a1: underpayment}
+  - name: deductible month - $0 paid, patient owes it all (PR-1)
+    expected: [{record_id: e1, amount: "80.00"}]
+    actual:   [{record_id: a1, amount: "0.00", other_party_amount: "80.00", reason_codes: [PR-1]}]
+    labels: {a1: within_tolerance}
+  - name: denial then a paid appeal on the same line is judged on the total
+    expected: [{record_id: e1, amount: "80.00", reference_id: L1}]
+    actual:
+      - {record_id: a1, amount: "0.00", reference_id: L1, reason_codes: [CO-197]}
+      - {record_id: a2, amount: "80.00", reference_id: L1, settle_date: 2026-04-02}   # paid later, same service date
+    labels: {e1: within_tolerance, a1: within_tolerance}
+  - name: identical remit line twice is a duplicate payment
+    expected: [{record_id: e1, amount: "80.00"}]
+    actual:   [{record_id: a1, amount: "80.00"}, {record_id: a2, amount: "80.00"}]
+    labels: {a1: within_tolerance, a2: duplicate_payment}
+  - name: reversal and repost are netted, not called duplicates
+    expected: [{record_id: e1, amount: "80.00"}]
+    actual:
+      - {record_id: a1, amount: "80.00"}
+      - {record_id: a2, amount: "-80.00"}
+      - {record_id: a3, amount: "80.00"}
+    labels: {a1: reversal, a2: reversal, a3: within_tolerance}
+  - name: unpaid after 45 days is an unpaid claim
+    expected: [{record_id: e1, amount: "80.00", date: 2026-05-01}]
+    labels: {e1: unpaid_claim}
+  - name: unpaid within 45 days is still pending
+    expected: [{record_id: e1, amount: "80.00", date: 2026-06-10}]
+    labels: {e1: pending}
+  - name: a remit with no charge behind it is unmatched
+    actual: [{record_id: a1, amount: "80.00"}]
+    labels: {a1: unmatched_remit}
+  - name: paid in full but 5 days off the service date is a date mismatch
+    expected: [{record_id: e1, amount: "80.00"}]
+    actual:   [{record_id: a1, amount: "80.00", date: 2026-03-07}]
+    labels: {a1: date_of_service_mismatch}
+  - name: two different line control numbers never pair
+    expected: [{record_id: e1, amount: "80.00", reference_id: L1}]
+    actual:   [{record_id: a1, amount: "80.00", reference_id: L2}]
+    labels: {e1: unpaid_claim, a1: unmatched_remit}

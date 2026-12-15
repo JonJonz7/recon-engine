@@ -23,10 +23,16 @@ run:
 	$(PY) -m recon run --config configs/freight.yaml --as-of $(ASOF) --truth data/freight/truth.csv --monitor-truth data/freight/monitor_truth.csv --out out/freight
 	$(PY) -m recon run --config configs/fintech.yaml --as-of $(ASOF) --truth data/fintech/truth.csv --out out/fintech
 
+rules:
+	$(PY) -m recon test-rules rules/healthcare.cases.yaml rules/fintech.cases.yaml
+
+demo-rules:
+	$(PY) -m recon demo-rules
+
 demo: data run
 	$(PY) -m recon trace --out out/healthcare --top 1
 
 clean:
 	rm -rf out store
 
-.PHONY: data data-small test run demo clean
+.PHONY: data data-small test run demo rules demo-rules clean

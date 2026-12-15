@@ -1,0 +1,28 @@
+# .github/workflows/rule-change.yml: on every PR that edits a reconciliation config,
+# run the rule cases, then re-run last month's stored inputs under the old and new rules
+# and post one sticky comment with what changes. Blocks the merge on a "block" verdict.
+name: rule-change
+on:
+  pull_request:
+    paths: ["configs/**", "rules/**"]
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  check:
+    runs-on: ubuntu-latest      # for PHI, use a self-hosted runner inside your network
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install .
+      - run: python -m recon test-rules rules/*.cases.yaml
+      - run: |
+          python -m recon diff --config configs/healthcare.yaml --base-ref origin/${{ github.base_ref }} \
+            --as-of 2026-06-30 --store /data/recon-store --truth data/healthcare/truth.csv \
+            --format md --comment --out rule-change
+        env: {GITHUB_TOKEN: "${{ github.token }}"}
+      - uses: actions/upload-artifact@v4      # the change record is the audit evidence
+        if: always()
+        with: {name: change-record, path: rule-change/change_record.json}

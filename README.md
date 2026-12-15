@@ -13,9 +13,49 @@ ingest → normalize → validate → net reversals → duplicates → match (pa
 ## Run it
 
 ```bash
-make test        # 41 tests, including all four reconciliations end to end on small data
+make test        # 53 tests, including all four reconciliations end to end on small data
 make demo        # generate mid-size data (~1 min), run all four, drill into the largest break
 ```
+
+## Rules as code: review a rule change before it moves money
+
+Matching rules are financial controls. Widening a tolerance from $1 to $25 is a
+one-line YAML edit that can quietly turn real underpayments into "matched". In
+most finance teams that change gets an email approval and a glance at a
+spreadsheet. Here it goes through code review, with evidence:
+
+- **`recon test-rules`**: unit tests for rules. Each case is a few hand-written
+  rows and the label a rule demands ("zero pay with only CO-45 is not a denial";
+  "$1.01 short is an underpayment"). If a config edit breaks a rule, the failure
+  names the rule. 22 cases ship in [rules/](rules/).
+- **`recon diff`**: re-runs the same stored inputs under the old rules and the
+  new ones. It reports which records change label, the breaks and dollars the
+  change would **hide** or **add**, payer-monitor alarms gained or silenced, and,
+  with an answer key, precision and recall before and after. Verdict: block,
+  needs sign-off, or pass. It posts one sticky PR comment.
+- **Change record**: `change_record.json` holds the config hashes for both
+  versions, the input file hashes, run ids, git commits, transitions, the verdict
+  and an `approved_by` slot. A SHA-256 over all of it makes it tamper-evident.
+  This is the evidence an auditor asks for under SOX IT general controls
+  (change management).
+
+```bash
+make rules                     # 22/22 rule cases
+make demo-rules                # 5 realistic rule-change PRs on small data (~80 s)
+python -m recon diff --config configs/healthcare.yaml --base-ref origin/main --as-of 2026-06-30 --truth data/healthcare/truth.csv
+```
+
+| Rule change (one YAML line) | Verdict | What `recon diff` showed |
+|---|---|---|
+| widen amount tolerance $1 → $25 | block | hides 608 real breaks ($4,555); recall 100% → 79% |
+| treat every CO code as "not a denial" | block | 1,419 records change; denials become underpayments; recall → 51% |
+| call claims unpaid after 30 days, not 45 | block | adds 252 breaks ($18,354) that are still in the normal payment window |
+| raise payer-monitor threshold z 4 → 8 | needs sign-off | 0 records change, but the Summit pay-cut alarms fire 1–2 weeks later |
+| rename a report label | pass | 0 records change |
+
+CI wiring: [examples/rule-change-check.yml](examples/rule-change-check.yml).
+Limit: the diff re-runs the old *config file*; an edited alias or fee-schedule
+file is read at its new version on both sides.
 
 ## Results on mid-size synthetic data
 

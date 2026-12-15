@@ -1,0 +1,34 @@
+# Business rules behind configs/fintech.yaml. Run: python -m recon test-rules rules/fintech.cases.yaml
+config: ../configs/fintech.yaml
+as_of: 2026-06-30
+defaults: {party: payco, item_code: charge, date: 2026-06-01, group_key: o1}
+cases:
+  - name: settled to the cent
+    expected: [{record_id: e1, amount: "25.00"}]
+    actual:   [{record_id: a1, amount: "25.00"}]
+    labels: {a1: within_tolerance}
+  - name: one cent off is inside tolerance
+    expected: [{record_id: e1, amount: "25.00"}]
+    actual:   [{record_id: a1, amount: "24.99"}]
+    labels: {a1: within_tolerance}
+  - name: two cents short is settled short
+    expected: [{record_id: e1, amount: "25.00"}]
+    actual:   [{record_id: a1, amount: "24.98"}]
+    labels: {a1: settled_short}
+  - name: a one-day timestamp gap (UTC vs Eastern) is fine
+    expected: [{record_id: e1, amount: "25.00"}]
+    actual:   [{record_id: a1, amount: "25.00", date: 2026-06-02}]
+    labels: {a1: within_tolerance}
+  - name: refunds are negative on both sides and still match
+    expected: [{record_id: e1, item_code: refund, amount: "-25.00"}]
+    actual:   [{record_id: a1, item_code: refund, amount: "-25.00"}]
+    labels: {a1: within_tolerance}
+  - name: not settled after 5 days
+    expected: [{record_id: e1, amount: "25.00", date: 2026-06-20}]
+    labels: {e1: not_settled}
+  - name: still pending inside 5 days
+    expected: [{record_id: e1, amount: "25.00", date: 2026-06-27}]
+    labels: {e1: pending}
+  - name: processor transaction the ledger never recorded
+    actual: [{record_id: a1, amount: "25.00"}]
+    labels: {a1: unrecorded_processor_txn}

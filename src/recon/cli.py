@@ -1,4 +1,4 @@
-"""CLI: `python -m recon run ...` and `python -m recon trace ...`."""
+"""CLI: `python -m recon run | trace | test-rules | diff`."""
 from __future__ import annotations
 
 import argparse
@@ -57,6 +57,60 @@ def _trace(a):
             print(f"  source {ev}: {src}")
 
 
+def _test_rules(a):
+    from .ruletest import run_file
+    failed = total = 0
+    for f in a.files:
+        cfg, results = run_file(f)
+        print(f"{f}  ({cfg})")
+        for r in results:
+            total += 1
+            failed += not r.ok
+            print(f"  {'ok  ' if r.ok else 'FAIL'} {r.name}")
+            for p in r.problems:
+                print(f"         {p}")
+    print(f"{total - failed}/{total} rule cases pass")
+    return 1 if failed else 0
+
+
+def _diff(a):
+    import os
+    from . import rulediff
+    config = Path(a.config)
+    if a.base_config:
+        base_text, label = Path(a.base_config).read_text(), "base"
+    else:
+        base_text, label = rulediff.config_at_ref(config, a.base_ref), a.base_ref
+    r = rulediff.diff(config, dt.date.fromisoformat(a.as_of), base_text, Path(a.store),
+                      Path(a.truth) if a.truth else None, Path(a.out) if a.out else None, label)
+    md = rulediff.markdown(r)
+    if a.format == "md":
+        print(md)
+    else:
+        print(f"rule change: {r['verdict'].upper()}  ({r['records_changed']:,} records change label)")
+        for x in r["reasons"]:
+            print(f"  - {x}")
+        for t in r["transitions"][:10]:
+            print(f"    {t['from']:>18} -> {t['to']:<18} {t['records']:,}")
+        print(f"change record: {r['work_dir']}/change_record.json")
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+            f.write(md + "\n")
+    if a.comment:
+        from . import github
+        repo, number = github.pr_from_env()
+        action, cid = github.upsert_comment(md, rulediff.MARKER, repo, number, os.environ.get("GITHUB_TOKEN", ""))
+        print(f"PR comment {action} ({cid})", file=sys.stderr)
+    return 1 if r["verdict"] == "block" or (a.fail_on_warn and r["verdict"] == "warn") else 0
+
+
+def _demo_rules(a):
+    from . import ruledemo
+    r = ruledemo.run()
+    print(f"{r['correct']}/{r['changes']} verdicts as a reviewer would want")
+    return 0 if r["correct"] == r["changes"] else 1
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="recon")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -72,8 +126,26 @@ def main(argv=None):
     g = t.add_mutually_exclusive_group(required=True)
     g.add_argument("--record-id")
     g.add_argument("--top", type=int, help="trace the N largest breaks")
+    tr = sub.add_parser("test-rules", help="run rule unit cases (YAML)")
+    tr.add_argument("files", nargs="+")
+    d = sub.add_parser("diff", help="what a rule change does to real results, before merge")
+    d.add_argument("--config", required=True, help="the changed config (the PR's version)")
+    g2 = d.add_mutually_exclusive_group(required=True)
+    g2.add_argument("--base-ref", help="git ref holding the old config, e.g. origin/main")
+    g2.add_argument("--base-config", help="or: a file holding the old config")
+    d.add_argument("--as-of", required=True)
+    d.add_argument("--store", default="store")
+    d.add_argument("--truth", help="answer key CSV: block if precision or recall drops")
+    d.add_argument("--out", help="keep both runs and change_record.json here")
+    d.add_argument("--format", choices=["text", "md"], default="text")
+    d.add_argument("--comment", action="store_true", help="post/update the PR comment (GitHub Actions)")
+    d.add_argument("--fail-on-warn", action="store_true")
+    sub.add_parser("demo-rules", help="5 rule-change PRs on small synthetic data, scored")
     a = p.parse_args(argv)
-    (_run if a.cmd == "run" else _trace)(a)
+    fn = {"demo-rules": _demo_rules, "run": _run, "trace": _trace, "test-rules": _test_rules, "diff": _diff}[a.cmd]
+    code = fn(a)
+    if code:
+        sys.exit(code)
 
 
 if __name__ == "__main__":
