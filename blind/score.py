@@ -1,8 +1,8 @@
-"""STEP 3 · run by the FRIEND. Unlocks the answer key with their password and scores Toni's results.
+"""STEP 3 · run by the FRIEND. Unlocks the answer key with their password and scores the results.
 
-    python3 blind/score.py --round /Volumes/SSD/data/blind-test/round-1
+    python3 blind/score.py --round ../blind-test/round-1
 
-Writes <round>/RESULT.md. Only from this point may Toni see the planted rates and the misses.
+Writes <round>/RESULT.md. Only from this point may the author see the planted rates and the misses.
 """
 from __future__ import annotations
 
@@ -83,7 +83,7 @@ def main():
     rnd = Path(a.round).resolve()
     res = rnd / "results"
     if not (res / "RECEIPT.txt").exists():
-        raise SystemExit("No submitted results yet. Toni runs blind/run.py first.")
+        raise SystemExit("No submitted results yet. The author runs blind/run.py first.")
     for line in (res / "RECEIPT.txt").read_text().splitlines():
         h, name = line.split("  ", 1)
         if hashlib.sha256((res / name).read_bytes()).hexdigest() != h:

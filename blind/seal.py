@@ -1,9 +1,9 @@
 """ROUND 2 · run by the FRIEND after hand-editing the dataset (see blind/README.md, "Round 2").
 
 Locks your edit log with the same password as the answer key and records the edited dataset's fingerprint,
-then deletes the plain-text log so Toni can't read it.
+then deletes the plain-text log so the author can't read it.
 
-    python3 blind/seal.py --round /Volumes/SSD/data/blind-test/round-2 --log my_edits.csv
+    python3 blind/seal.py --round ../blind-test/round-2 --log my_edits.csv
 """
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ def main():
     a = ap.parse_args()
     rnd, log = Path(a.round).resolve(), Path(a.log)
     if (rnd / "results" / "RECEIPT.txt").exists():
-        raise SystemExit("Toni already submitted results for this round. Edits must be sealed before he runs.")
+        raise SystemExit("Results were already submitted for this round. Edits must be sealed before the run.")
     with open(log, newline="") as f:
         rows = list(csv.DictReader(f))
     if not rows or set(FIELDS) - set(rows[0]):

@@ -1,15 +1,15 @@
 # Blind accuracy test
 
-The repo's headline results use answer keys written by the same person who wrote the engine. This kit removes that weakness. **A friend plants the problems and holds the answer key; Toni runs the engine without seeing it; the friend scores.**
+The repo's headline results use answer keys written by the same person who wrote the engine. This kit removes that weakness. **A friend plants the problems and holds the answer key; the author runs the engine without seeing it; the friend scores.**
 
-Needs only Python 3 and the Mac's built-in `openssl`. Each round takes about 5 minutes of the friend's time and 3 minutes of computer time. Keep rounds on the SSD (`/Volumes/SSD/data/blind-test/`), never in this repo.
+Needs only Python 3 and the Mac's built-in `openssl`. Each round takes about 5 minutes of the friend's time and 3 minutes of computer time. Keep rounds outside this repo (`../blind-test/`).
 
 ## Round 1 · secret amounts, counts and rates (about 10 minutes total)
 
-**Friend, at Toni's Mac (Toni looks away):**
+**Friend, at the author's computer (the author looks away):**
 ```
-cd /Volumes/SSD/dev/recon-engine
-python3 blind/plant.py --out /Volumes/SSD/data/blind-test/round-1
+cd recon-engine
+python3 blind/plant.py --out ../blind-test/round-1
 ```
 - Pick a password (8+ characters) and keep it to yourself.
 - The script builds a new dataset with a secret random seed and secret problem rates:
@@ -18,21 +18,21 @@ python3 blind/plant.py --out /Volumes/SSD/data/blind-test/round-1
   - lost claims, duplicated export rows, appeal win rates.
 - It shows nothing about what it planted, and locks the answer key in `key.locked`.
 
-**Toni:**
+**Author:**
 ```
-python3 blind/run.py --round /Volumes/SSD/data/blind-test/round-1
+python3 blind/run.py --round ../blind-test/round-1
 ```
 - This runs both reconciliations with no answer key.
 - It writes a receipt so the results can't be changed afterwards.
 
 **Friend:**
 ```
-python3 blind/score.py --round /Volumes/SSD/data/blind-test/round-1
+python3 blind/score.py --round ../blind-test/round-1
 ```
 - Enter the password. It checks that neither the dataset nor the results were changed.
 - It writes `RESULT.md`: recall and precision per problem type, the secret settings, and every miss and false alarm.
 
-## Round 2 · problems Toni never designed for (the real test)
+## Round 2 · problems the author never designed for (the real test)
 
 Round 1 only varies problems the generator already knows how to make. Round 2 lets the friend invent problems.
 
@@ -52,9 +52,9 @@ Round 1 only varies problems the generator already knows how to make. Round 2 le
    - Put a stray space or `$` sign where it shouldn't be.
 3. **Friend:** seal the log. This encrypts it with the same password and deletes the plain-text copy:
    ```
-   python3 blind/seal.py --round /Volumes/SSD/data/blind-test/round-2 --log my_edits.csv
+   python3 blind/seal.py --round ../blind-test/round-2 --log my_edits.csv
    ```
-4. **Toni:** `python3 blind/run.py --round .../round-2`
+4. **Author:** `python3 blind/run.py --round .../round-2`
 5. **Friend:** `python3 blind/score.py --round .../round-2`.
    - `RESULT.md` gains a "Round 2" table: each hand-made problem, whether the engine pointed at it, and the label it used.
    - Hand edits also disturb the automatic answer key a little, so in round 2 read the Round 2 table, not the automatic percentages.
@@ -68,4 +68,4 @@ Round 1 only varies problems the generator already knows how to make. Round 2 le
 - Round 1 is blind to amounts, locations, counts and rates, not to problem types.
 - Round 2 is limited by the friend's imagination. Different friends find different things.
 - The payer-behavior monitor's shifts are fixed in the generator, so its score here is not blind.
-- Toni has access to the machine. The design makes peeking hard and detectable (receipts, fingerprints), not impossible. It is an honesty tool, not a vault.
+- The author has access to the machine. The design makes peeking hard and detectable (receipts, fingerprints), not impossible. It is an honesty tool, not a vault.

@@ -1,6 +1,6 @@
-"""STEP 2 · run by TONI. Runs both healthcare reconciliations on the blind dataset, with no answer key.
+"""STEP 2 · run by the AUTHOR. Runs both healthcare reconciliations on the blind dataset, with no answer key.
 
-    python3 blind/run.py --round /Volumes/SSD/data/blind-test/round-1
+    python3 blind/run.py --round ../blind-test/round-1
 
 Results go to <round>/results/. A receipt (sha256 of the results) is written so the results can't be
 quietly changed after scoring.

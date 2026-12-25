@@ -1,10 +1,10 @@
-"""STEP 1 · run by the FRIEND, not by Toni.
+"""STEP 1 · run by the FRIEND, not by the author.
 
 Generates a fresh healthcare dataset with a secret random seed and secret, randomized problem rates,
 then locks the answer key with a password only the friend knows. Nothing about the rates or counts is
 printed.
 
-    python3 blind/plant.py --out /Volumes/SSD/data/blind-test/round-1
+    python3 blind/plant.py --out ../blind-test/round-1
 """
 from __future__ import annotations
 
@@ -43,13 +43,13 @@ def draw_profile(r: secrets.SystemRandom) -> tuple[dict, dict]:
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--out", required=True, help="new folder for this round, e.g. /Volumes/SSD/data/blind-test/round-1")
+    ap.add_argument("--out", required=True, help="new folder for this round, e.g. ../blind-test/round-1")
     a = ap.parse_args()
     out = Path(a.out)
     if out.exists() and any(out.iterdir()):
         raise SystemExit(f"{out} already has files. Pick a new folder for each round.")
 
-    print("Choose a password for the answer key. Toni must NOT see it. You'll need it again to score.")
+    print("Choose a password for the answer key. The author must NOT see it. You'll need it again to score.")
     while True:
         pw = getpass.getpass("Password (8+ characters): ")
         if len(pw) >= 8 and pw == getpass.getpass("Same password again: "):
@@ -84,7 +84,7 @@ def main():
     lock(key, pw, out / "key.locked")
     (out / "HANDOFF.txt").write_text(
         "Blind accuracy test round.\n\n"
-        "Toni: run   python3 blind/run.py --round " + str(out) + "\n"
+        "Author: run   python3 blind/run.py --round " + str(out) + "\n"
         "Friend: keep the password. To score:   python3 blind/score.py --round " + str(out) + "\n")
     print(f"\nDone. Dataset: {data}\nLocked answer key: {out / 'key.locked'}\n"
           "Nothing about the planted problems was shown. Keep your password private until scoring.")

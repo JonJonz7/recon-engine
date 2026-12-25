@@ -13,6 +13,9 @@ ingest → normalize → validate → net reversals → duplicates → match (pa
 ## Run it
 
 ```bash
+git clone https://github.com/JonJonz7/recon-engine && cd recon-engine
+python3 -m venv .venv && source .venv/bin/activate      # Python 3.11 or newer
+pip install pydantic pyyaml openpyxl pytest
 make test        # 53 tests, including all four reconciliations end to end on small data
 make demo        # generate mid-size data (~1 min), run all four, drill into the largest break
 ```
