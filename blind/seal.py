@@ -35,7 +35,7 @@ def main():
     unlock(rnd / "key.locked", pw)                  # refuses a different password
     lock({"edits.json": dumps({"edits": rows, "data_fingerprint": fingerprint(rnd / "data")})}, pw, rnd / "edits.locked")
     log.unlink()
-    print(f"Sealed {len(rows)} hand-made problems. Your plain-text log was deleted. Toni can now run blind/run.py.")
+    print(f"Sealed {len(rows)} hand-made problems. Your plain-text log was deleted. The author can now run blind/run.py.")
 
 
 if __name__ == "__main__":
